@@ -16,6 +16,7 @@ use std::{
     io::Write as _,
     os::unix::{ffi::OsStrExt, fs::OpenOptionsExt as _},
     path::Path,
+    time::{Duration, SystemTime},
 };
 
 use crate::{
@@ -23,11 +24,34 @@ use crate::{
     error::{AppError, Diagnostic, ErrorKind},
 };
 
+/// How long a temporary is left alone before the sweep takes it for abandoned.
+///
+/// A write lasts milliseconds, so an hour leaves room for a slow disk and a
+/// stopped process, and costs only a stale file that nothing reads.
+const ABANDONED_AFTER: Duration = Duration::from_hours(1);
+
 /// Writes `bytes` to `path` by the lock-free atomic sequence, at `mode`.
 pub(crate) fn write(path: &Path, bytes: &[u8], mode: u32) -> Result<(), AppError> {
+    write_after(path, bytes, mode, || {})
+}
+
+/// The whole of [`write`], with a step between the create and the first byte.
+///
+/// Only a test passes a step that does something. It holds two writers at the
+/// point where both temporaries exist, which no timing can force.
+fn write_after(
+    path: &Path,
+    bytes: &[u8],
+    mode: u32,
+    created: impl FnOnce(),
+) -> Result<(), AppError> {
     let (parent, name) = parts(path)?;
-    let temporary = parent.join(temporary_name(name, std::process::id()));
+    let temporary = parent.join(temporary_name(
+        name,
+        random().map_err(|error| io_error(parent, &error))?,
+    ));
     let handle = open_exclusive(&temporary, mode)?;
+    created();
     let result = commit(&handle, &temporary, path, parent, bytes, mode);
     if result.is_err() {
         let _ = fs::remove_file(&temporary);
@@ -63,60 +87,34 @@ fn commit(
         .map_err(|error| io_error(parent, &error))
 }
 
-/// Creates the temporary with `O_CREAT | O_EXCL`, clearing one orphan.
+/// Creates the temporary with `O_CREAT | O_EXCL`.
 ///
-/// Two processes cannot share a process id, so a file already at this name is
-/// an orphan by construction. It is removed and the create retried exactly
-/// once; a second refusal is a real failure rather than a loop.
+/// The name is random, so one that exists is a real error. Nobody can call it
+/// an orphan: it may be the live temporary of a writer this process cannot see.
 fn open_exclusive(temporary: &Path, mode: u32) -> Result<fs::File, AppError> {
-    let create = || {
-        fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(mode)
-            .open(temporary)
-    };
-    match create() {
-        Ok(handle) => Ok(handle),
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            // Unlinking is using a wrapper-managed leaf, so the same
-            // non-following checks run first. An orphan of this process's own
-            // recycled id is a regular file it owns; anything else arrived by
-            // the drift `docs/decisions/ADR-0061-protect-storage-from-accidental-local-drift.md`
-            // scopes in, and is refused rather than quietly destroyed.
-            if !is_own_regular_file(temporary) {
-                return Err(foreign_temporary(temporary));
-            }
-            fs::remove_file(temporary).map_err(|error| io_error(temporary, &error))?;
-            create().map_err(|error| io_error(temporary, &error))
-        }
-        Err(error) => Err(io_error(temporary, &error)),
-    }
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .open(temporary)
+        .map_err(|error| io_error(temporary, &error))
 }
 
-/// Reports whether a path is a non-link regular file owned by this user.
+/// Reports whether a path is an abandoned temporary this user owns.
 ///
-/// Read without following, so "is it a link" is answerable at all.
-fn is_own_regular_file(path: &Path) -> bool {
+/// Read without following, so "is it a link" is answerable at all. An age that
+/// cannot be read, or a time in the future, means the file is kept.
+fn is_abandoned(path: &Path, now: SystemTime) -> bool {
     matches!(
         SystemFileSystem::look(path),
         Ok(Some(facts))
             if !facts.symlink
                 && facts.regular
                 && facts.uid == rustix::process::getuid().as_raw()
-    )
-}
-
-fn foreign_temporary(path: &Path) -> AppError {
-    AppError::new(
-        ErrorKind::Permission,
-        Diagnostic::new(
-            "an atomic temporary is not a wrapper-owned regular file",
-            path.display().to_string(),
-            "storage-paths-owned: the name is this process's own temporary, but the \
-            path is a link, a special file, or another user's",
-            "Remove the path above, then run the command again.",
-        ),
+                && facts
+                    .modified
+                    .and_then(|modified| now.duration_since(modified).ok())
+                    .is_some_and(|age| age > ABANDONED_AFTER)
     )
 }
 
@@ -135,49 +133,79 @@ fn parts(path: &Path) -> Result<(&Path, &OsStr), AppError> {
     }
 }
 
-/// Renders the atomic temporary name for a final name and a process id.
-fn temporary_name(final_name: &OsStr, pid: u32) -> OsString {
+/// Draws the random part of one temporary name from the kernel.
+fn random() -> std::io::Result<u64> {
+    let mut bytes = [0_u8; 8];
+    // The kernel never shortens a request this small, so a short read is a
+    // fault rather than a case to loop over.
+    let filled = rustix::io::retry_on_intr(|| {
+        rustix::rand::getrandom(&mut bytes, rustix::rand::GetRandomFlags::empty())
+    })?;
+    if filled != bytes.len() {
+        return Err(std::io::ErrorKind::UnexpectedEof.into());
+    }
+    Ok(u64::from_ne_bytes(bytes))
+}
+
+/// Renders the atomic temporary name for a final name and a random value.
+///
+/// The name carries no process id, because writers in separate process
+/// namespaces can share both an id and this directory. The leading `r` keeps
+/// the field from being all digits: a release that still names temporaries by
+/// process id sweeps every all-digit name whose process it cannot see.
+fn temporary_name(final_name: &OsStr, random: u64) -> OsString {
     let mut name = OsString::from(".");
     name.push(final_name);
-    name.push(format!(".{pid}.tmp"));
+    name.push(format!(".r{random:016x}.tmp"));
     name
 }
 
-/// Recovers the embedded process id from an atomic temporary name.
+/// Reports whether a name is an atomic temporary's, in either form.
 ///
-/// `None` for anything that is not `.<name>.<digits>.tmp`, and in particular
-/// for `.credentials.lock`: a lock file must never be swept, and a grammar that
-/// cannot match one is a surer guarantee than a name to skip.
-pub(crate) fn temporary_pid(name: &OsStr) -> Option<u32> {
-    let bytes = name.as_bytes();
-    let rest = bytes.strip_prefix(b".")?.strip_suffix(b".tmp")?;
-    let dot = rest.iter().rposition(|byte| *byte == b'.')?;
-    let (stem, digits) = rest.split_at(dot);
+/// The forms are `.<name>.r<16 hex digits>.tmp` and the earlier
+/// `.<name>.<digits>.tmp`, which an older release can still leave behind. In
+/// particular `.credentials.lock` is neither: a lock file must never be swept,
+/// and a grammar that cannot match one is a surer guarantee than a name to skip.
+fn is_temporary_name(name: &OsStr) -> bool {
+    let Some(rest) = name
+        .as_bytes()
+        .strip_prefix(b".")
+        .and_then(|rest| rest.strip_suffix(b".tmp"))
+    else {
+        return false;
+    };
+    let Some(dot) = rest.iter().rposition(|byte| *byte == b'.') else {
+        return false;
+    };
+    let (stem, field) = (&rest[..dot], &rest[dot + 1..]);
     if stem.is_empty() {
-        return None;
+        return false;
     }
-    let digits = &digits[1..];
-    if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
-        return None;
-    }
-    std::str::from_utf8(digits).ok()?.parse().ok()
+    field.strip_prefix(b"r").map_or_else(
+        || !field.is_empty() && field.iter().all(u8::is_ascii_digit),
+        |hex| {
+            hex.len() == 16
+                && hex
+                    .iter()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+        },
+    )
 }
 
-/// Removes orphaned atomic temporaries from one already-walked directory.
+/// Removes abandoned atomic temporaries from one already-walked directory.
 ///
 /// Returns nothing and fails nothing: this is a courtesy over a directory the
 /// invocation already walked for its security checks, and a failed unlink is no
-/// reason to fail a run. A temporary whose process id is live is left alone, so
-/// a concurrent writer's rename can never be broken.
+/// reason to fail a run. Age decides, never a process id: a writer in another
+/// process namespace shares this directory and is invisible from here, so "no
+/// such process" would condemn its live temporary.
 pub(crate) fn sweep(directory: &Path) {
     let Ok(entries) = SystemFileSystem::dir_entries(directory) else {
         return;
     };
+    let now = SystemTime::now();
     for name in entries {
-        let Some(pid) = temporary_pid(&name) else {
-            continue;
-        };
-        if SystemFileSystem::process_is_live(pid) {
+        if !is_temporary_name(&name) {
             continue;
         }
         let path = directory.join(&name);
@@ -185,7 +213,7 @@ pub(crate) fn sweep(directory: &Path) {
         // A link or a foreign artifact wearing a temporary's name is left where
         // it is: the sweep is a courtesy and skipping costs a stale file, while
         // removing costs someone else's.
-        if !is_own_regular_file(&path) {
+        if !is_abandoned(&path, now) {
             continue;
         }
         if fs::remove_file(&path).is_ok() {
@@ -193,7 +221,7 @@ pub(crate) fn sweep(directory: &Path) {
                 op = "storage_sweep",
                 path = %path.display(),
                 status = "ok",
-                "removed an orphaned atomic temporary"
+                "removed an abandoned atomic temporary"
             );
         }
     }
@@ -220,28 +248,67 @@ mod tests {
         OsString::from(value)
     }
 
+    /// Threads of one process share its process id, which is what two processes
+    /// in separate process namespaces can do too. Neither writer sends a byte
+    /// before both temporaries exist, so the overlap is forced, not likely.
     #[test]
-    fn a_temporary_name_round_trips_its_process_id() {
-        let name = temporary_name(OsStr::new("profile-work-abc.json"), 4242);
-        assert_eq!(name, os(".profile-work-abc.json.4242.tmp"));
-        assert_eq!(temporary_pid(&name), Some(4242));
+    fn two_writers_with_one_process_id_both_succeed() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let path = directory.path().join("profile-work-abc.json");
+        let bodies = [vec![b'a'; 64 * 1024], vec![b'b'; 64 * 1024]];
+        let both_created = std::sync::Barrier::new(bodies.len());
+
+        let results: Vec<Result<(), AppError>> = std::thread::scope(|scope| {
+            let writers: Vec<_> = bodies
+                .iter()
+                .map(|body| {
+                    scope.spawn(|| {
+                        write_after(&path, body, 0o600, || {
+                            both_created.wait();
+                        })
+                    })
+                })
+                .collect();
+            writers
+                .into_iter()
+                .map(|writer| writer.join().expect("writer thread"))
+                .collect()
+        });
+
+        for result in &results {
+            assert!(result.is_ok(), "a concurrent writer failed: {results:?}");
+        }
+        let written = fs::read(&path).expect("final file");
+        assert!(bodies.contains(&written), "the final file is not whole");
+        let names = SystemFileSystem::dir_entries(directory.path()).expect("entries");
+        assert_eq!(names, [os("profile-work-abc.json")], "a temporary is left");
+    }
+
+    #[test]
+    fn a_temporary_name_is_random_and_recognized() {
+        let name = temporary_name(OsStr::new("profile-work-abc.json"), 0x2a);
+        assert_eq!(name, os(".profile-work-abc.json.r000000000000002a.tmp"));
+        assert!(is_temporary_name(&name));
     }
 
     /// A final name carrying dots is the ordinary case here — the sidecar is
-    /// `.compose.json` — so the process id is the last dotted field, not the
-    /// second.
+    /// `.compose.json` — so the last dotted field decides, not the second.
     #[test]
-    fn a_dotted_final_name_still_yields_its_process_id() {
-        let name = temporary_name(OsStr::new("profile-work-abc.compose.json"), 7);
-        assert_eq!(temporary_pid(&name), Some(7));
+    fn a_temporary_of_a_dotted_final_name_is_recognized_in_both_forms() {
+        for value in [
+            ".profile-work-abc.compose.json.r0123456789abcdef.tmp",
+            ".profile-work-abc.compose.json.7.tmp",
+        ] {
+            assert!(is_temporary_name(&os(value)), "{value} did not match");
+        }
     }
 
     /// The grammar cannot match a lock file. Unlinking one lets a holder
     /// destroy the file another is about to lock.
     #[test]
     fn a_lock_file_is_never_a_temporary() {
-        assert_eq!(temporary_pid(&os(".credentials.lock")), None);
-        assert_eq!(temporary_pid(&os(".accounts.lock")), None);
+        assert!(!is_temporary_name(&os(".credentials.lock")));
+        assert!(!is_temporary_name(&os(".accounts.lock")));
     }
 
     #[test]
@@ -249,12 +316,18 @@ mod tests {
         for value in [
             "profile-work-abc.json",
             ".x.notanumber.tmp",
+            ".x.r.tmp",
+            ".x.r0123456789abcde.tmp",
+            ".x.r0123456789abcdef0.tmp",
+            ".x.r0123456789ABCDEF.tmp",
+            ".x.0123456789abcdef.tmp",
             ".x..tmp",
+            "..7.tmp",
             "..tmp",
             ".tmp",
             ".x.12.tmp.bak",
         ] {
-            assert_eq!(temporary_pid(&os(value)), None, "{value} matched");
+            assert!(!is_temporary_name(&os(value)), "{value} matched");
         }
     }
 }

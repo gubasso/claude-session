@@ -68,7 +68,7 @@ clap = { version = "4.6.5", features = ["derive", "env", "wrap_help"] }
 clap_complete = "4.6.9"
 clap_mangen = "0.3.2"
 figment = { version = "0.10.19", features = ["env", "toml"] }
-rustix = { version = "1.1.4", features = ["fs", "process", "termios"] }
+rustix = { version = "1.1.4", features = ["fs", "process", "rand", "termios"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde-saphyr = { version = "2.0.0", default-features = false, features = [
   "deserialize",

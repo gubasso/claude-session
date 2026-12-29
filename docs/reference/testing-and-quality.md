@@ -118,7 +118,7 @@ Each of these locks down a contract that is otherwise decorative:
 | Mode enforcement          | An over-permissive directory is corrected, and the check reports `pass`, not `fail`                       | [XDG storage](./xdg-storage.md)               |
 | Unmanaged ancestors       | A `0755` `$HOME` or `.local` is never checked or corrected                                                | [XDG storage](./xdg-storage.md)               |
 | Interrupted write         | An abandoned temporary leaves the previous complete file readable at the final path                       | [XDG storage](./xdg-storage.md)               |
-| Sweep safety              | An orphaned temporary is removed, and one whose process id is live is kept                                | [XDG storage](./xdg-storage.md)               |
+| Sweep safety              | A temporary over one hour old is removed, and a fresh one is kept whatever process id it names            | [XDG storage](./xdg-storage.md)               |
 | Cross-process exclusion   | A second writer of a locked scope waits, then exits `LockBusy` at its deadline                            | [XDG storage](./xdg-storage.md)               |
 | In-process exclusion      | Two threads writing one scope serialize, which the file lock alone would not achieve                      | [XDG storage](./xdg-storage.md)               |
 | Lock release on death     | A holder killed by `SIGKILL` leaves the next acquisition uncontended                                      | [XDG storage](./xdg-storage.md)               |

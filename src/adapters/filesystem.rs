@@ -37,6 +37,8 @@ pub(crate) struct PathFacts {
     pub(crate) uid: u32,
     /// The permission bits, masked to `0o7777`.
     pub(crate) mode: u32,
+    /// The last modification time, where the filesystem reports one.
+    pub(crate) modified: Option<std::time::SystemTime>,
 }
 
 /// The filesystem port.
@@ -137,6 +139,7 @@ impl SystemFileSystem {
                     regular: file_type.is_file(),
                     uid: metadata.uid(),
                     mode: metadata.permissions().mode() & 0o7777,
+                    modified: metadata.modified().ok(),
                 }))
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -244,7 +247,8 @@ impl SystemFileSystem {
     /// Reports whether a process id currently exists.
     ///
     /// A pid owned by another user counts as live: it exists, which is the only
-    /// question the orphan sweep asks.
+    /// question the session collector asks. The answer covers this process
+    /// namespace alone, so a caller first proves that the id was issued in it.
     pub(crate) fn process_is_live(pid: u32) -> bool {
         let Ok(raw) = i32::try_from(pid) else {
             return false;

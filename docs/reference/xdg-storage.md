@@ -147,7 +147,7 @@ Every wrapper-owned file whose partial content would be misread is written by at
 | 1    | Acquire the in-process mutex for the scope | A lock is per open file description, so it cannot exclude a second thread of the same process |
 | 2    | Open `.<scope>.lock`, creating if absent   | The sentinel is a lock handle, not a claim                                                    |
 | 3    | Take the exclusive lock                    | Excludes other processes until this one exits or releases                                     |
-| 4    | Write `.<final-name>.<pid>.tmp`            | Same directory, so the rename stays within one filesystem                                     |
+| 4    | Write `.<final-name>.r<random>.tmp`        | Same directory, so the rename stays within one filesystem                                     |
 | 5    | `fsync` the temporary                      | The bytes are on the disk                                                                     |
 | 6    | Set the mode on the temporary              | The final name is never briefly world-readable                                                |
 | 7    | Rename onto the final name                 | The swap a reader can never observe half of                                                   |
@@ -158,7 +158,7 @@ Steps 1–3 and 9 belong to the [lock scopes](#lock-scopes) below and to nothing
 
 Steps 5 and 8 are the two points at which the wrapper promises the bytes have reached the disk, and they promise different things: without step 8 a crash can resurrect the old file, or leave a zero-length one at the final name.
 
-The temporary is created with `O_CREAT | O_EXCL`. Its name makes an abandoned one recognizable to [the sweep](#cleanup-and-recovery), and two processes cannot share a process id, so an existing file of that name is an orphan by construction and is removed and recreated once.
+The temporary is created with `O_CREAT | O_EXCL`. `<random>` is 16 lowercase hexadecimal digits that the kernel draws for each write, so concurrent writers of one final name never share a temporary, and an existing file of that name is an error rather than an orphan to remove. The name carries no process id: containers that share this tree number their own processes, so two live writers can hold one id. Its shape makes an abandoned temporary recognizable to [the sweep](#cleanup-and-recovery), and the leading `r` keeps it from matching the earlier all-digit form, which an older release still sweeps by process id.
 
 ### Lock scopes
 
@@ -192,18 +192,18 @@ A normal exit removes nothing. Every artifact in the table outlives the run that
 
 A kill leaves exactly two things, and neither can fail the next bound run ([ADR-0090](../decisions/ADR-0090-require-account-and-profile-before-child-launch.md)):
 
-| Left behind                           | Why it is harmless                                                                                 |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| An orphaned `.<final-name>.<pid>.tmp` | The final path still holds the previous complete file, since the rename either happened or did not |
-| The unflushed tail of the log         | The log is a diagnostic record, and no wrapper behaviour reads it back                             |
+| Left behind                                | Why it is harmless                                                                                 |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| An abandoned `.<final-name>.r<random>.tmp` | The final path still holds the previous complete file, since the rename either happened or did not |
+| The unflushed tail of the log              | The log is a diagnostic record, and no wrapper behaviour reads it back                             |
 
 A held lock is not on that list. The kernel drops it when the holder's descriptors close, which happens on every death including `SIGKILL`, so a lock is never inherited by the next run as a refusal.
 
 There is no half-written durable state to repair. A reader sees the old complete file or the new one, never a partial one, which is the property the atomic rename is there to buy.
 
-The sweep removes an orphaned temporary from any wrapper-managed directory the invocation already walks for [its security checks](#filesystem-security). A temporary whose embedded process id belongs to a live process is left alone, so a concurrent writer's rename can never be broken by a sweep; the cost is that a temporary from a previous boot whose id has since been reused lingers, which nothing depends on. Lock files are never swept.
+The sweep removes an abandoned temporary from the composed-settings store, the one directory it reads, when a run resolves its composed entry. A temporary is abandoned when its modification time is more than one hour old. A time in the future, or one that cannot be read, keeps the file, and so does a link, a special file, or another user's file. The rule covers the current name and the earlier `.<final-name>.<pid>.tmp`. A process id never decides, because a run sees only the processes of its own namespace and a live writer in another container looks dead from here. A write lasts far less than an hour, so the sweep does not break the rename of a running writer; the cost is that an abandoned temporary stays until a run that starts more than an hour later, which nothing depends on. Lock files are never swept.
 
-Composed settings entries are permanent. Each is immutable and named by its inputs, so one accumulates only when a profile or a piece actually changes — a growth curve set by how often the user edits configuration, not by how many terminals they open. Nothing earns an age policy, a prune verb, or a liveness check at that rate ([ADR-0051](../decisions/ADR-0051-let-every-surface-element-discriminate.md)); removing a store the user no longer wants is `rm`. The orphan-temporary sweep above is the only thing the wrapper deletes unbidden.
+Composed settings entries are permanent. Each is immutable and named by its inputs, so one accumulates only when a profile or a piece actually changes — a growth curve set by how often the user edits configuration, not by how many terminals they open. Nothing earns an age policy, a prune verb, or a liveness check at that rate ([ADR-0051](../decisions/ADR-0051-let-every-surface-element-discriminate.md)); removing a store the user no longer wants is `rm`. The abandoned-temporary sweep above is the only thing the wrapper deletes unbidden.
 
 `account remove` removes the local account tree and nothing else. Under the [credential lock](#lock-scopes), it unlinks `auth-mode.json` first — an account without its mode metadata is not an account, so that unlink is the commit, inverting [the rotation order](#lock-scopes) — then `oauth-token`, then the child-owned `config/` and every other artifact beneath the account directory, then the directory itself. `state/last-account` is unlinked only when it names the removed account. The lock file is not one of them: it sits beside the account rather than inside it precisely so that removal never has to destroy the inode excluding everyone else ([ADR-0087](../decisions/ADR-0087-keep-the-credential-lock-beside-the-account.md)), and it outlives the account it once guarded, invisible to every report.
 

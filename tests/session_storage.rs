@@ -9,7 +9,12 @@
 
 mod support;
 
-use std::{fs, os::unix::fs::PermissionsExt, path::Path, time::SystemTime};
+use std::{
+    fs,
+    os::unix::fs::PermissionsExt,
+    path::Path,
+    time::{Duration, SystemTime},
+};
 
 use support::{Harness, entries, mode, read_nul};
 
@@ -492,20 +497,47 @@ fn a_wrong_typed_managed_path_is_refused() {
     assert!(flowed.contains("must be a directory"), "{stderr}");
 }
 
-/// A live process id means a concurrent writer, whose rename the sweep must
-/// never break. A lock file is not a temporary at all.
+/// Age decides, never the process id in a name: a writer in another process
+/// namespace is invisible here, and the sweep must never break its rename. A
+/// lock file is not a temporary at all, at any age.
 #[test]
-fn an_orphaned_temporary_is_swept_and_a_live_one_is_kept() {
+fn an_abandoned_temporary_is_swept_and_a_fresh_one_is_kept() {
     let harness = Harness::new();
     fixtures(&harness);
-    fs::create_dir_all(composed(&harness)).expect("store");
     let store = composed(&harness);
-    let orphan = store.join(".profile-work-abc.json.4294967290.tmp");
-    let live = store.join(format!(".profile-work-abc.json.{}.tmp", std::process::id()));
-    let lock = store.join(".credentials.lock");
-    for path in [&orphan, &live, &lock] {
-        fs::write(path, b"x").expect("fixture");
-    }
+    fs::create_dir_all(&store).expect("store");
+    let now = SystemTime::now();
+    let fixture = |name: &str, modified: SystemTime| {
+        let path = store.join(name);
+        fs::File::create(&path)
+            .and_then(|file| file.set_modified(modified))
+            .expect("fixture");
+        path
+    };
+    let minutes = |count: u64| Duration::from_secs(count * 60);
+    let swept = [
+        fixture(
+            ".profile-work-abc.json.r00000000000000aa.tmp",
+            now - minutes(61),
+        ),
+        fixture(".profile-work-abc.json.4294967290.tmp", now - minutes(61)),
+        // This process is live, and its id still protects nothing.
+        fixture(
+            &format!(".profile-work-abc.json.{}.tmp", std::process::id()),
+            now - minutes(61),
+        ),
+    ];
+    let kept = [
+        fixture(".profile-work-abc.json.r00000000000000bb.tmp", now),
+        // Above the kernel's highest process id, so it is live nowhere.
+        fixture(".profile-work-abc.json.4294967291.tmp", now),
+        fixture(".profile-work-abc.json.4294967292.tmp", now - minutes(50)),
+        fixture(
+            ".profile-work-abc.json.r00000000000000cc.tmp",
+            now + minutes(120),
+        ),
+        fixture(".credentials.lock", now - minutes(61)),
+    ];
 
     assert!(
         harness
@@ -515,9 +547,12 @@ fn an_orphaned_temporary_is_swept_and_a_live_one_is_kept() {
             .expect("wrapper")
             .success()
     );
-    assert!(!orphan.exists(), "the orphan survived the sweep");
-    assert!(live.exists(), "a live writer's temporary was removed");
-    assert!(lock.exists(), "a lock file was swept");
+    for path in &swept {
+        assert!(!path.exists(), "{} survived the sweep", path.display());
+    }
+    for path in &kept {
+        assert!(path.exists(), "{} was swept", path.display());
+    }
 }
 
 /// The rename either happened or it did not, so the final path always holds a

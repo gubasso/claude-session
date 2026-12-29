@@ -536,6 +536,7 @@ mod tests {
             regular,
             uid: current_uid(),
             mode,
+            modified: None,
         }
     }
 
