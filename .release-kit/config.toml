@@ -31,7 +31,7 @@ nix_packaging = true    # P: opt-in Nix capability
 reporting_policy = true # P: the landed vulnerability reporting policy
 scorecard = false       # P: opt-in OpenSSF Scorecard workflow, github only
 code_scanning = "off"   # P: opt-in code scanning provider: codeql, semgrep, or off
-workflow_guards = true  # P: opt-in workflow guards: the agent and commit policy lines, the glossary, the workflow hooks, merge-cleanup, and branch-reminder
+workflow_guards = true  # P: opt-in workflow guards: the glossary route and the commit policy lines, the glossary, the workflow hooks, merge-cleanup, and branch-reminder
 
 [security]
 advisories = ""                                                                                                                                                         # N: project receiving vulnerability reports
@@ -49,7 +49,7 @@ release_lines = false # N: true runs protect-release-lines in a full apply
 excluded_steps = {} # N: step = why this target does not run it; `rk setup check` reports it and does not judge it
 
 [setup.bot]
-app_id = "" # N: public App identifier; private credentials stay outside this file
+app_id = "4383445" # N: public App identifier; private credentials stay outside this file
 
 [protection]
 trunk_ruleset = "master-protection" # N: trunk ruleset name
@@ -84,4 +84,4 @@ merge_method = "ff"                 # F: invariant, linear history
 squash_option = "always"            # F: invariant, the squash git.merge_form names: always under squash, never under rebase
 squash_commit_template = "%{title}" # F: invariant, references title and description
 push_access_level = 40              # F: invariant, the level git.integration names
-merge_access_level = 40             # F: floor thirty
+merge_access_level = 40             # F: floor thirty, Developer, under forge integration and forty under local integration

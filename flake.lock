@@ -36,7 +36,6 @@
     },
     "release-kit": {
       "inputs": {
-        "exobrain-tech": [],
         "nixpkgs": [
           "nixpkgs"
         ],
@@ -47,16 +46,16 @@
         "spec-driven-docs": []
       },
       "locked": {
-        "lastModified": 1794766942,
-        "narHash": "sha256-0XQcW69jCO5jiX4H9l/rPeff3r6Ik95Edzh7hznHwy8=",
+        "lastModified": 1798342315,
+        "narHash": "sha256-bz6FMqqA2uXLhaHEwOfUANaVdsEeEtKC9SDrNMXbGs4=",
         "owner": "gubasso",
         "repo": "release-kit",
-        "rev": "20ffd0ad359ed192dc12998c9595c5f2caf782bb",
+        "rev": "7e6d4562c0289ca2852ea2d37a4db94b56e5a2d6",
         "type": "github"
       },
       "original": {
         "owner": "gubasso",
-        "ref": "v0.10.1",
+        "ref": "v0.12.7",
         "repo": "release-kit",
         "type": "github"
       }

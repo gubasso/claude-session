@@ -28,6 +28,9 @@ exclude = [
   "/nix/package.nix",
   "/AGENTS.md",
   "/CLAUDE.md",
+  # The agent skills that release-kit lands. Every rk upgrade rewrites them, so
+  # they stay out of the crate for the reason above.
+  "/.agents",
   "/.claude",
   "/.config",
   "/.editorconfig",

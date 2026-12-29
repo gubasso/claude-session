@@ -1,6 +1,6 @@
 {
   "schema_version": 12,
-  "rk_version": "0.10.1",
+  "rk_version": "0.12.7",
   "origin": "init",
   "landed_at": "2026-09-08T19:02:08Z",
   "profile": {
@@ -68,7 +68,7 @@
     {
       "destination": ".agents/skills/rk-setup/SKILL.md",
       "kind": "rendered",
-      "sha256": "c3a16b3da71c6ffce5c08f197f7d1d9d9371e7b9883926f8f9d0005d7194fbfb"
+      "sha256": "061f7cb32b725654c82438403e765e0b4ffe2ba4086629d5191efe11feae6f82"
     },
     {
       "destination": ".agents/skills/rk-setup/references/adopt.md",
@@ -78,17 +78,17 @@
     {
       "destination": ".agents/skills/rk-setup/references/configure.md",
       "kind": "rendered",
-      "sha256": "39cd22542e81165cb3e4c742e652c9565cd43f33ec1a476a3f5c281a23207a95"
+      "sha256": "5e32f0bc73f760009f2c64c41712ddec2325d6bc2fd956c6e501e411ab983d8d"
     },
     {
       "destination": ".agents/skills/rk-setup/references/forge-settings.md",
       "kind": "rendered",
-      "sha256": "faf9476b3179f241cbd8d3b24df726be711484b6356bf63e5f1fb7c9963c8ace"
+      "sha256": "376b4454cb9dc266b05bf440dbe339544776b62393efe3b3fc17685218669d12"
     },
     {
       "destination": ".agents/skills/rk-setup/references/land.md",
       "kind": "rendered",
-      "sha256": "5016442274addceacd3f56d710cb8bf16de0efd8cae5b8e2bcf5ede34eb98f21"
+      "sha256": "8b76915ac1a0a091c2cb5fb0a16b0725ee1588f93aa8c6297d0a4c778a07e05c"
     },
     {
       "destination": ".agents/skills/rk-setup/references/landing.md",
@@ -113,7 +113,7 @@
     {
       "destination": ".agents/skills/rk-setup/references/provision.md",
       "kind": "rendered",
-      "sha256": "41faf09fdcca97020e533443bd46938fd9b7ddcb1d47fa6783fb5caefa8e9b1d"
+      "sha256": "5fceb3791b8ac15fff154be68b8ee24002f0d966ee15c7f7fd08db43c33b29a0"
     },
     {
       "destination": ".agents/skills/rk-setup/references/publish.md",
@@ -163,7 +163,7 @@
     {
       "destination": ".claude/skills/rk-setup/SKILL.md",
       "kind": "rendered",
-      "sha256": "c3a16b3da71c6ffce5c08f197f7d1d9d9371e7b9883926f8f9d0005d7194fbfb"
+      "sha256": "061f7cb32b725654c82438403e765e0b4ffe2ba4086629d5191efe11feae6f82"
     },
     {
       "destination": ".claude/skills/rk-setup/references/adopt.md",
@@ -173,17 +173,17 @@
     {
       "destination": ".claude/skills/rk-setup/references/configure.md",
       "kind": "rendered",
-      "sha256": "39cd22542e81165cb3e4c742e652c9565cd43f33ec1a476a3f5c281a23207a95"
+      "sha256": "5e32f0bc73f760009f2c64c41712ddec2325d6bc2fd956c6e501e411ab983d8d"
     },
     {
       "destination": ".claude/skills/rk-setup/references/forge-settings.md",
       "kind": "rendered",
-      "sha256": "faf9476b3179f241cbd8d3b24df726be711484b6356bf63e5f1fb7c9963c8ace"
+      "sha256": "376b4454cb9dc266b05bf440dbe339544776b62393efe3b3fc17685218669d12"
     },
     {
       "destination": ".claude/skills/rk-setup/references/land.md",
       "kind": "rendered",
-      "sha256": "5016442274addceacd3f56d710cb8bf16de0efd8cae5b8e2bcf5ede34eb98f21"
+      "sha256": "8b76915ac1a0a091c2cb5fb0a16b0725ee1588f93aa8c6297d0a4c778a07e05c"
     },
     {
       "destination": ".claude/skills/rk-setup/references/landing.md",
@@ -208,7 +208,7 @@
     {
       "destination": ".claude/skills/rk-setup/references/provision.md",
       "kind": "rendered",
-      "sha256": "41faf09fdcca97020e533443bd46938fd9b7ddcb1d47fa6783fb5caefa8e9b1d"
+      "sha256": "5fceb3791b8ac15fff154be68b8ee24002f0d966ee15c7f7fd08db43c33b29a0"
     },
     {
       "destination": ".claude/skills/rk-setup/references/publish.md",
@@ -228,29 +228,29 @@
     {
       "destination": ".github/workflows/pr-title.yml",
       "kind": "rendered",
-      "sha256": "0ee43c01d0036757935e4398d4c793b925ce37cbdef78baee48a8d7f0bd7146e"
+      "sha256": "5ac13447d4301cd8a1fade255456ab2f8f4c5102a3ee032de4aa41eafddde2ef"
     },
     {
       "destination": ".github/workflows/release-plz.yml",
       "kind": "rendered",
-      "sha256": "1f7b6178e911cfdbca5366cd030b57e2d2d6c8c62c7ccbe69f55555f68c7553c"
+      "sha256": "96723eb41f6eaaf515b704081edd27370de500c506b5258f7c6240f350b569f6"
     },
     {
       "destination": ".pre-commit-config.yaml",
       "kind": "rendered",
-      "sha256": "6af1a9b4f22433dff5c8401adf982bbab2ac1f70b675d9a6464055a3c1529746",
+      "sha256": "f14707dc7f89a5ad76a7d9d6f596852206d250500884e475976ffaa5b548229a",
       "placement": "region"
     },
     {
       "destination": "AGENTS.md",
       "kind": "rendered",
-      "sha256": "a5967096e747a53372626abd40fcd3371b40b5c2a438ebf69d89b025c5cbae18",
+      "sha256": "58ebe8663999e7dca037beb594860b7b133befe52c4fe1bb7c7db68f73d988d4",
       "placement": "region"
     },
     {
       "destination": "GLOSSARY.md",
       "kind": "rendered",
-      "sha256": "ad1166cb6d5c1c94619501b7c561e57e4956e78c997c5e0b79c8689bef59e285",
+      "sha256": "ecf668d2d7d027c592205098f43b835c003849412cbbbef130cb7d74d93fd2f6",
       "placement": "region"
     },
     {

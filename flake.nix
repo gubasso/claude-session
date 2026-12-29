@@ -6,18 +6,15 @@
     rust-overlay.url = "github:oxalica/rust-overlay";
     rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
     flake-utils.url = "github:numtide/flake-utils";
-    # The release-kit CLI, pinned at a release tag. `rk devshell sync` moves the
-    # pin and the lock together, so the project supplies its own `rk` instead of
-    # depending on a host install.
+    # The release-kit CLI, pinned at a release tag, so the project supplies
+    # its own `rk` instead of depending on a host install.
+    # `flake-edit update release-kit` moves the tag and the lock.
     release-kit = {
-      url = "github:gubasso/release-kit/v0.10.1";
+      url = "github:gubasso/release-kit/v0.12.7";
       inputs = {
         release-kit.follows = "";
         spec-driven-docs.follows = "";
         nixpkgs.follows = "nixpkgs";
-        # Its exobrain serves only its own devShell. The host supplies the
-        # exobrain CLI of this project.
-        exobrain-tech.follows = "";
         rust-overlay.follows = "rust-overlay";
       };
     };
