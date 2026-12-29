@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [0.2.13](https://github.com/gubasso/claude-session/compare/v0.2.12...v0.2.13) - 2026-12-29
+
+### Fixed
+
+- *(storage)* give each atomic write its own temporary name
+- *(deps)* take the repaired serde_json 1.0.157
+
+### Other
+
+- *(release)* take release-kit 0.12.7 and its protections
+- *(hooks)* warn about stale pins with exobrain outdated
+- *(cargo)* compile through kache with a lean dev profile
+- *(hooks)* adopt the shared hook sets and the host exobrain CLI
+- *(release)* take release-kit 0.10.1 and its project skills
+- *(release)* take release-kit 0.10.0 and its project skills
+- *(devshell)* run the git hooks with the host hook runner
+
 ## [0.2.12](https://github.com/gubasso/claude-session/compare/v0.2.11...v0.2.12) - 2026-11-12
 
 ### Added
